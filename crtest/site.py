@@ -491,6 +491,37 @@ python -m crtest.submit --pred results/my_model.json --contact https://github.co
 <p>For a row in the curated table instead, open a pull request adding <code>results/&lt;name&gt;.json</code> and its
 <code>.scored.json</code>, with the model, endpoint and mode (text, OCR, vision) in <code>description</code>.</p>
 
+<h2 id="tensorfold">4. A local model with TensorFold</h2>
+<p><a href="https://github.com/ashhart/TensorFold">TensorFold</a> serves a model on your own machine with an OpenAI-compatible
+API, so <code>crtest.extract_llm</code> runs against it unchanged. Extraction and scoring then stay on your machine: the
+documents, the model's replies and the score go nowhere else. It runs on a Mac with Apple Silicon, or on Linux with an NVIDIA
+GPU (glibc 2.28 or newer and NVIDIA driver R580 or newer, CUDA 13.0). Install it and pull a checkpoint as in its
+<a href="https://github.com/ashhart/TensorFold#quick-start">quick start</a>, then:</p>
+<pre><code># terminal 1: serve the checkpoint. Contract text plus a reply of up to 4,000 tokens needs a long
+# context; raise --context if a case is cut off. Thinking off keeps the reply to the JSON.
+tensorfold serve &lt;checkpoint&gt; --name local-model --context 32768 --no-thinking
+
+# terminal 2: extract and score, all local. extract_llm needs LLM_API_KEY set; any placeholder does
+# for a local server with no key. Local models can be slow, so give each case more time.
+export LLM_BASE_URL=http://127.0.0.1:8080/v1 LLM_API_KEY=local LLM_MODEL=local-model LLM_TIMEOUT=600
+python -m crtest.extract_llm --out results/tensorfold_my_model.json --ocr --name "&lt;checkpoint&gt; via TensorFold"
+python -m crtest.score --pred results/tensorfold_my_model.json</code></pre>
+<p><code>--ocr</code> needs <a href="https://github.com/tesseract-ocr/tesseract">Tesseract</a> on your <code>PATH</code>; it is
+only used for image-only cases such as CR-005. To try one case first, add <code>--only CR-001</code>. Add
+<code>--vision</code> only if the checkpoint takes images.</p>
+<p><b>Optional, and a separate upload:</b> to put the run on the public community table, submit it. This step is not local.
+It sends the extracted fields and flags for every case, the extractor name, the description and any contact you give to the
+public leaderboard. If you ran the extractor on your own private documents, stop after <code>crtest.score</code>.</p>
+<pre><code>python -m crtest.submit --pred results/tensorfold_my_model.json --contact https://github.com/you \\
+    --description "TensorFold &lt;release&gt;, &lt;checkpoint&gt;@&lt;revision&gt;, &lt;quantisation&gt;, &lt;hardware&gt;, context 32768, thinking off, text+OCR"</code></pre>
+<p>Put everything needed to reproduce the row in <code>description</code>: the TensorFold release, the checkpoint and its
+revision, the quantisation, the hardware (for example "M3 Max 64 GB" or "RTX 4090"), the context length, whether thinking
+was on, and the mode.</p>
+<p class="small">Checked on 30 Nov 2026 with TensorFold 1.2.9 on a Mac Studio (M3 Ultra, 96 GB, macOS 27.0.1) serving
+<code>TensorFold/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-MLX-4bit</code> at revision <code>d9d758fb</code> (MLX 4-bit):
+<code>--only CR-001</code> returned in 2.7 s with no errors and scored 23 of 25 fields, critical pass. One case is a check
+that the route works, not a result for the model.</p>
+
 <h2 id="rules">Rules</h2>
 <ul>
 <li><b>Honour system.</b> The gold labels ship with the cases. Don't read them while extracting: a perfect score copied from the gold tells nobody anything.</li>
